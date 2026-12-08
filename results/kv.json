@@ -1,0 +1,132 @@
+{
+ "created": "2026-12-08T19:06:55+0700",
+ "engine": "llama.cpp version: 1.1.1-dev (build 13070, commit b40e0def7) built with Clang 22.1.8 for Windows x86_64",
+ "machine": {
+  "os": "Windows 11",
+  "arch": "AMD64",
+  "python": "3.12.10",
+  "chip": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel"
+ },
+ "ctx": 4096,
+ "calc": [
+  {
+   "config": "Qwen3-0.6B.json",
+   "layers": 28,
+   "heads": 16,
+   "kv_heads": 8,
+   "head_dim": 128,
+   "bytes_per_token_f16": 114688.0,
+   "kib_per_token_f16": 112.0,
+   "mib_at_ctx_f16": 448.0,
+   "mib_at_32k_f16": 3584.0
+  },
+  {
+   "config": "Qwen3-1.7B.json",
+   "layers": 28,
+   "heads": 16,
+   "kv_heads": 8,
+   "head_dim": 128,
+   "bytes_per_token_f16": 114688.0,
+   "kib_per_token_f16": 112.0,
+   "mib_at_ctx_f16": 448.0,
+   "mib_at_32k_f16": 3584.0
+  },
+  {
+   "config": "Qwen3-14B.json",
+   "layers": 40,
+   "heads": 40,
+   "kv_heads": 8,
+   "head_dim": 128,
+   "bytes_per_token_f16": 163840.0,
+   "kib_per_token_f16": 160.0,
+   "mib_at_ctx_f16": 640.0,
+   "mib_at_32k_f16": 5120.0
+  },
+  {
+   "config": "Qwen3-4B.json",
+   "layers": 36,
+   "heads": 32,
+   "kv_heads": 8,
+   "head_dim": 128,
+   "bytes_per_token_f16": 147456.0,
+   "kib_per_token_f16": 144.0,
+   "mib_at_ctx_f16": 576.0,
+   "mib_at_32k_f16": 4608.0
+  },
+  {
+   "config": "Qwen3-8B.json",
+   "layers": 36,
+   "heads": 32,
+   "kv_heads": 8,
+   "head_dim": 128,
+   "bytes_per_token_f16": 147456.0,
+   "kib_per_token_f16": 144.0,
+   "mib_at_ctx_f16": 576.0,
+   "mib_at_32k_f16": 4608.0
+  }
+ ],
+ "server_checks": [
+  {
+   "model": "Qwen3-1.7B-Q4_K_M.gguf",
+   "config": "Qwen3-1.7B.json",
+   "cache_type": "f16",
+   "ctx": 4096,
+   "cells": 4096,
+   "calc_mib": 448.0,
+   "server_mib": 448.0,
+   "diff_pct": 0.0,
+   "server_log": "results\\logs\\kv-Qwen3-1.7B-Q4_K_M-f16.log",
+   "argv": [
+    "llama-server.exe",
+    "-m",
+    "models/Qwen3-1.7B-Q4_K_M.gguf",
+    "-c",
+    "4096",
+    "-np",
+    "1",
+    "--port",
+    "8792",
+    "--host",
+    "127.0.0.1",
+    "--no-webui",
+    "-v",
+    "-ctk",
+    "f16",
+    "-ctv",
+    "f16"
+   ]
+  },
+  {
+   "model": "Qwen3-1.7B-Q4_K_M.gguf",
+   "config": "Qwen3-1.7B.json",
+   "cache_type": "q8_0",
+   "ctx": 4096,
+   "cells": 4096,
+   "calc_mib": 238.0,
+   "server_mib": 238.0,
+   "diff_pct": 0.0,
+   "server_log": "results\\logs\\kv-Qwen3-1.7B-Q4_K_M-q8_0.log",
+   "argv": [
+    "llama-server.exe",
+    "-m",
+    "models/Qwen3-1.7B-Q4_K_M.gguf",
+    "-c",
+    "4096",
+    "-np",
+    "1",
+    "--port",
+    "8792",
+    "--host",
+    "127.0.0.1",
+    "--no-webui",
+    "-v",
+    "-ctk",
+    "q8_0",
+    "-ctv",
+    "q8_0",
+    "-fa",
+    "on"
+   ]
+  }
+ ]
+}

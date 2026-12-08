@@ -14,8 +14,14 @@ from pathlib import Path
 def find(binary: str) -> str:
     """Find a llama.cpp binary: $LLAMA_BIN_DIR first, then PATH."""
     d = os.environ.get("LLAMA_BIN_DIR")
-    if d and (Path(d) / binary).exists():
-        return str(Path(d) / binary)
+    if d:
+        names = [binary]
+        if os.name == "nt" and not Path(binary).suffix:
+            names.append(binary + ".exe")
+        for name in names:
+            candidate = Path(d) / name
+            if candidate.is_file():
+                return str(candidate)
     p = shutil.which(binary)
     if not p:
         raise SystemExit(
@@ -39,6 +45,19 @@ def healthy(url: str) -> bool:
             return r.status == 200
     except Exception:  # noqa: BLE001
         return False
+
+
+def _stop_process(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        if os.name == "nt":
+            proc.terminate()
+        else:
+            proc.send_signal(signal.SIGINT)
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
 
 
 @contextmanager
@@ -66,9 +85,5 @@ def llama_server(model: str, port: int = 8792, ctx: int = 4096, parallel: int = 
             time.sleep(0.4)
         yield url, argv
     finally:
-        proc.send_signal(signal.SIGINT)
-        try:
-            proc.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        _stop_process(proc)
         fh.close()

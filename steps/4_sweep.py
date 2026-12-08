@@ -116,7 +116,8 @@ def main():
                   hline=(a.slo_ttft, f"SLO {a.slo_ttft:g} s"), marks=marks, ymax=max(a.slo_ttft * a.stop_factor, a.slo_ttft * 1.5))
     save("sweep.json", stamp(f"llama.cpp {version()}", model=model.split("/")[-1], slo={"ttft_p95_s": a.slo_ttft, "itl_s": a.slo_itl},
                              load={"kind": "open-loop poisson", "burstiness": a.burstiness, "n_per_rate": a.n, "n_predict": a.n_predict,
-                                   "ignore_eos": True, "prefix": a.prefix, "seed": a.seed}, rates=rates, curves=curves))
+                                   "ignore_eos": True, "prefix": a.prefix, "seed": a.seed, "stop_factor": a.stop_factor,
+                                   "timeout_s": a.timeout}, rates=rates, curves=curves))
 
 
 if __name__ == "__main__":

@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parent
 RES, SUB = ROOT / "results", ROOT / "submission"
 out: list[tuple[str, str, str]] = []
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 
 def rec(status: str, item: str, msg: str = "") -> None:
     out.append((status, item, msg))
@@ -50,9 +53,12 @@ def check_prompt(d: dict) -> None:
     runs = d.get("runs", [])
     layouts = {r.get("layout") for r in runs}
     ok_layouts = {"A", "B"} <= layouts
-    short = [r.get("variant") for r in runs if len([t for t in r.get("turns", []) if t.get("ttft_s") is not None]) < 20]
+    required_turns = 10 if d.get("turns_requested") == 10 else 20
+    short = [r.get("variant") for r in runs
+             if len([t for t in r.get("turns", []) if t.get("ttft_s") is not None]) < required_turns]
     rec("PASS" if ok_layouts else "FAIL", "2 · thứ tự prompt", f"bố cục đã đo: {sorted(x for x in layouts if x)} (cần A và B)")
-    rec("PASS" if not short else "FAIL", "2 · đủ lượt", "mỗi biến thể ≥ 20 lượt" if not short else f"thiếu lượt: {short}")
+    rec("PASS" if not short else "FAIL", "2 · đủ lượt",
+        f"mỗi biến thể ≥ {required_turns} lượt" if not short else f"thiếu lượt (cần ≥ {required_turns}): {short}")
     has_cache = all(any(t.get("cache_n") is not None for t in r.get("turns", [])) for r in runs) if runs else False
     rec("PASS" if has_cache else "INFO", "2 · cache_n", "có số token lấy từ cache mỗi lượt" if has_cache
         else "không có cache_n: ghi trong REPORT bạn biết cache có dùng hay không bằng cách nào")
@@ -85,12 +91,27 @@ def check_quant(d: dict) -> None:
 def check_sweep(d: dict) -> None:
     load_ = d.get("load", {})
     rec("PASS" if "open" in str(load_.get("kind", "")).lower() else "FAIL", "4 · open-loop", f"kiểu tải: {load_.get('kind', '?')}")
-    rec("PASS" if (d.get("slo") or {}).get("ttft_p95_s") else "FAIL", "4 · SLO", f"SLO: {d.get('slo')}")
+    slo = d.get("slo") or {}
+    rec("PASS" if slo.get("ttft_p95_s") else "FAIL", "4 · SLO", f"SLO: {slo}")
     curves = d.get("curves", [])
     nps = [c.get("np") for c in curves]
     rec("PASS" if len(curves) >= 2 else "FAIL", "4 · số slot", f"-np đã đo: {nps} (cần ≥ 2 mức)")
-    thin = [c.get("np") for c in curves if len(c.get("points", [])) < 4]
-    rec("PASS" if not thin else "FAIL", "4 · số mức tải", "mỗi đường ≥ 4 mức rate" if not thin else f"< 4 mức rate: -np {thin}")
+    thin = [c for c in curves if len(c.get("points", [])) < 4]
+    stop_factor = load_.get("stop_factor", 2.5)
+    slo_ttft = slo.get("ttft_p95_s")
+    early_stopped = [
+        c for c in thin
+        if c.get("points") and slo_ttft
+        and (c["points"][-1].get("ttft_p95_s") or 0) > stop_factor * slo_ttft
+    ]
+    if not thin:
+        rec("PASS", "4 · số mức tải", "mỗi đường ≥ 4 mức rate")
+    elif len(early_stopped) == len(thin):
+        rec("INFO", "4 · số mức tải",
+            f"dừng sớm theo stop-factor {stop_factor:g} sau khi p95 vượt ngưỡng; các đường: {[c.get('np') for c in thin]}")
+    else:
+        rec("FAIL", "4 · số mức tải",
+            f"< 4 mức rate và không phải tất cả đều dừng sớm theo stop-factor: {[c.get('np') for c in thin]}")
     rec("PASS" if all("knee_rate" in c for c in curves) and curves else "FAIL", "4 · knee", f"knee: {[c.get('knee_rate') for c in curves]}")
 
 

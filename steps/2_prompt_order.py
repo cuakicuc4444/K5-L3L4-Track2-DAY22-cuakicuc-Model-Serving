@@ -20,6 +20,7 @@ Output: results/prompt_order.json, results/prompt_order.svg
 from __future__ import annotations
 
 import argparse
+import json
 import statistics
 
 from _common import ROOT, find_model, save, stamp, table
@@ -44,6 +45,8 @@ def run_variant(model: str, layout: str, reuse: int, turns: int, port: int, n_pr
                 raise SystemExit(f"{layout}/reuse {reuse}, lượt {t}: {r.error}")
             if t >= 0:
                 rows.append({"turn": t, **r.row()})
+                print(f"  lượt {t + 1}/{turns}: TTFT {r.ttft:.1f}s · cache_n {r.timings.get('cache_n')}",
+                      flush=True)
             if t == 0:  # time check after the first counted turn: warn instead of silently overrunning the 25′ box
                 left = r.e2e * (turns - 1) / 60
                 if left > 12:
@@ -86,18 +89,44 @@ def main():
     model = find_model(a.model, "*Q4_K_M*.gguf")
     trim = trim_demo(model, a.port) if a.trim_demo else None
 
+    progress_path = ROOT / "results" / "prompt_order.json"
     runs = []
+    if progress_path.exists():
+        try:
+            previous = json.loads(progress_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"{progress_path} không phải JSON hợp lệ: {e}") from e
+        if (previous.get("status") == "in_progress"
+                and previous.get("model") == model.split("/")[-1]
+                and previous.get("turns_requested") == a.turns
+                and previous.get("n_predict") == a.n_predict
+                and previous.get("variants_requested") == a.variants):
+            runs = previous.get("runs", [])
+            if runs:
+                print(f"Tiếp tục: giữ lại {len(runs)} biến thể đã hoàn tất.")
+
     for v in a.variants:
         layout, reuse = v.split(":")
+        variant = f"{layout}·reuse {reuse}"
+        if any(r.get("variant") == variant and len(r.get("turns", [])) >= a.turns for r in runs):
+            print(f"✓ {variant}: đã hoàn tất, bỏ qua")
+            continue
         print(f"… {layout} với --cache-reuse {reuse}: {a.turns} lượt")
         runs.append(run_variant(model, layout, int(reuse), a.turns, a.port, a.n_predict))
+        save("prompt_order.json", stamp(
+            f"llama.cpp {version()}", model=model.split("/")[-1], n_predict=a.n_predict, runs=runs,
+            trim_demo=trim, status="in_progress", turns_requested=a.turns, variants_requested=a.variants,
+        ))
     print(table([[r["variant"], f"{r['ttft_median_s'] * 1000:.0f}", int(r["prompt_n_median"]), int(r["cache_n_median"])] for r in runs],
                 ["biến thể", "TTFT trung vị (ms)", "prompt_n trung vị", "cache_n trung vị"]))
     svgplot.lines(
         ROOT / "results" / "prompt_order.svg",
         [{"name": r["variant"], "pts": [(x["turn"] + 1, x["ttft_s"] * 1000) for x in r["turns"]]} for r in runs],
         title="TTFT theo lượt: cùng token, khác thứ tự", xlabel="lượt", ylabel="TTFT (ms)")
-    save("prompt_order.json", stamp(f"llama.cpp {version()}", model=model.split("/")[-1], n_predict=a.n_predict, runs=runs, trim_demo=trim))
+    save("prompt_order.json", stamp(
+        f"llama.cpp {version()}", model=model.split("/")[-1], n_predict=a.n_predict, runs=runs,
+        trim_demo=trim, status="complete", turns_requested=a.turns, variants_requested=a.variants,
+    ))
 
 
 if __name__ == "__main__":

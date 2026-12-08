@@ -42,6 +42,16 @@ def main():
     ap.add_argument("--port", type=int, default=8792)
     a = ap.parse_args()
 
+    unknown_types = [ct.lower() for ct in a.cache_types if ct.lower() not in kv.CACHE_TYPE_BYTES]
+    if unknown_types:
+        raise SystemExit(
+            f"Không hỗ trợ kiểu KV: {', '.join(sorted(set(unknown_types)))}. "
+            f"Chọn trong: {', '.join(sorted(kv.CACHE_TYPE_BYTES))}"
+        )
+    if a.ctx <= 0:
+        raise SystemExit("--ctx phải là số nguyên dương")
+    a.cache_types = [ct.lower() for ct in a.cache_types]
+
     rows = calc_rows(a.configs, a.ctx)
     print(table([[r["config"], r.get("layers"), r.get("kv_heads"), r.get("head_dim"),
                   r.get("bytes_per_token_f16") and int(r["bytes_per_token_f16"]),

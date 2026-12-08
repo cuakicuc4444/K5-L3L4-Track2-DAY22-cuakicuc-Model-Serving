@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -63,6 +64,53 @@ def test_parse_server_log_takes_the_real_allocation_not_the_fit_pass():
 
 def test_parse_server_log_empty():
     assert kv.parse_server_log("nothing here") == {}
+
+
+def test_parse_server_log_skips_zero_fit_pass():
+    text = """\
+llama_kv_cache: size = 0.00 MiB (0 cells, 28 layers, 1/1 seqs), K (f16): 0.00 MiB, V (f16): 0.00 MiB
+llama_kv_cache: size = 448.00 MiB (4096 cells, 28 layers, 1/1 seqs), K (f16): 224.00 MiB, V (f16): 224.00 MiB
+"""
+    assert kv.parse_server_log(text)["total_mib"] == 448.0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows executables use the .exe suffix")
+def test_find_llama_binary_in_directory_with_implicit_exe_suffix(tmp_path, monkeypatch):
+    from servekit import server
+
+    executable = tmp_path / "llama-server.exe"
+    executable.touch()
+    monkeypatch.setenv("LLAMA_BIN_DIR", str(tmp_path))
+
+    assert server.find("llama-server") == str(executable)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows subprocesses use terminate()")
+def test_stop_process_uses_terminate_on_windows():
+    from servekit.server import _stop_process
+
+    class Process:
+        terminated = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def wait(self, timeout=None):
+            return 0
+
+    proc = Process()
+    _stop_process(proc)
+
+    assert proc.terminated
+
+
+def test_kv_unknown_cache_type_has_a_clear_error():
+    cfg = kv.load_config(CFG / "Qwen3-0.6B.json")
+    with pytest.raises(ValueError, match="unknown KV cache type"):
+        kv.kv_bytes_per_token(cfg, "bogus")
 
 
 # ---------------------------------------------------------------- load generator maths

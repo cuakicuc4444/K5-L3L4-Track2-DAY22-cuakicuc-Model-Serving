@@ -52,6 +52,10 @@ def attention_shape(cfg: dict) -> dict:
 
 def kv_bytes_per_token(cfg: dict, cache_type: str = "f16") -> float:
     s = attention_shape(cfg)
+    cache_type = cache_type.lower()
+    if cache_type not in CACHE_TYPE_BYTES:
+        supported = ", ".join(sorted(CACHE_TYPE_BYTES))
+        raise ValueError(f"unknown KV cache type {cache_type!r}; supported types: {supported}")
     return 2 * s["layers"] * s["kv_heads"] * s["head_dim"] * CACHE_TYPE_BYTES[cache_type]
 
 
@@ -72,9 +76,9 @@ _BUFFER_LINE = re.compile(r"(\w+)\s+KV buffer size\s*=\s*([\d.]+)\s*MiB")
 def parse_server_log(text: str) -> dict:
     """Pull the KV numbers out of a llama-server / llama-cli log. Returns {} when nothing matches."""
     out: dict = {}
-    m = None
-    for m in _SIZE_LINE.finditer(text):
-        pass  # keep the last one: a restarted server prints the line again
+    size_matches = list(_SIZE_LINE.finditer(text))
+    real_sizes = [m for m in size_matches if float(m.group(1)) > 0]
+    m = real_sizes[-1] if real_sizes else None
     if m:
         out.update(
             total_mib=float(m.group(1)), cells=int(m.group(2)), layers=int(m.group(3)),
@@ -86,7 +90,9 @@ def parse_server_log(text: str) -> dict:
         buffers[b.group(1)] = float(b.group(2))
     if buffers:
         out["buffers_mib"] = buffers
-        out.setdefault("total_mib", sum(buffers.values()))
+        # Prefer the authoritative llama_kv_cache "size =" line when it exists.
+        # It already contains the allocation total and can differ from summing device buffers.
+        out.setdefault("total_mib", sum(v for v in buffers.values() if v > 0))
     n_ctx = re.findall(r"n_ctx\s*=\s*(\d+)", text)
     if n_ctx:
         out["n_ctx"] = int(n_ctx[-1])

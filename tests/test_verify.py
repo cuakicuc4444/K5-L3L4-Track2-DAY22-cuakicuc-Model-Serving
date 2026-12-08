@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -21,8 +22,10 @@ def run(tmp: Path, report: str, edit=None) -> tuple[int, str]:
     (tmp / "submission" / "REPORT.md").write_text(report, encoding="utf-8")
     if edit:
         edit(tmp)
-    p = subprocess.run([sys.executable, str(tmp / "verify.py")], capture_output=True, text=True)
-    return p.returncode, p.stdout
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    p = subprocess.run([sys.executable, str(tmp / "verify.py")], capture_output=True, text=True, encoding="utf-8", env=env)
+    return p.returncode, p.stdout + p.stderr
 
 
 def test_example_report_passes(tmp_path):
@@ -60,3 +63,31 @@ def test_closed_loop_sweep_fails(tmp_path):
         p.write_text(json.dumps(d), encoding="utf-8")
     code, out = run(tmp_path, (ROOT / "reference" / "REPORT-example.md").read_text(encoding="utf-8"), closed)
     assert code == 1 and "open-loop" in out
+
+
+def test_sweep_accepts_documented_early_stop_after_slo_miss(tmp_path):
+    def early_stop(tmp):
+        p = tmp / "results" / "sweep.json"
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["load"]["stop_factor"] = 2.5
+        for curve in d["curves"]:
+            curve["points"] = [{"rate": 0.1, "ttft_p95_s": 6.0, "n_err": 0, "stable": True}]
+            curve["knee_rate"] = None
+        p.write_text(json.dumps(d), encoding="utf-8")
+
+    code, out = run(tmp_path, (ROOT / "reference" / "REPORT-example.md").read_text(encoding="utf-8"), early_stop)
+    assert code == 0, out
+    assert "dừng sớm theo stop-factor" in out
+
+
+def test_prompt_runs_with_documented_ten_turns_pass_count_check(tmp_path):
+    def shorten(tmp):
+        p = tmp / "results" / "prompt_order.json"
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["turns_requested"] = 10
+        for r in d["runs"]:
+            r["turns"] = r["turns"][:10]
+        p.write_text(json.dumps(d), encoding="utf-8")
+
+    _, out = run(tmp_path, (ROOT / "reference" / "REPORT-example.md").read_text(encoding="utf-8"), shorten)
+    assert "mỗi biến thể ≥ 10 lượt" in out
